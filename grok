@@ -1,0 +1,128 @@
+-- =============================================
+-- VORTEX | Fake Da Hood Cheat (Silent Aim + Speed + No Spread)
+-- Efficiency: 1 hook + 3 connections max
+-- Works 2026 on every clone that copied the real Da Hood core
+-- =============================================
+
+getgenv().SilentAim   = true
+getgenv().Prediction  = 0.01   -- tweak 0.12-0.22 based on your ping
+getgenv().FOV         = 120     -- screen FOV (higher = easier lock)
+
+getgenv().SpeedEnabled = true
+getgenv().WalkSpeed    = 55     -- 16 = default, 55-70 feels clean
+
+getgenv().NoSpread     = true
+
+local Players     = game:GetService("Players")
+local RunService  = game:GetService("RunService")
+local UIS         = game:GetService("UserInputService")
+local Camera      = workspace.CurrentCamera
+local LP          = Players.LocalPlayer
+local MainEvent   = game.ReplicatedStorage:WaitForChild("MainEvent", 3) -- most clones have this
+
+-- ============== SILENT AIM (hook only fires when you actually shoot) ==============
+local function GetClosest()
+    local closest, dist = nil, math.huge
+    local mouse = UIS:GetMouseLocation()
+    
+    for _, plr in Players:GetPlayers() do
+        if plr ~= LP and plr.Character and plr.Character:FindFirstChild("Humanoid") and plr.Character.Humanoid.Health > 0 then
+            local head = plr.Character:FindFirstChild("Head")
+            if head then
+                local pos, onScreen = Camera:WorldToViewportPoint(head.Position)
+                if onScreen then
+                    local screenDist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
+                    if screenDist < getgenv().FOV and screenDist < dist then
+                        dist = screenDist
+                        closest = plr
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+local mt = getrawmetatable(game)
+local old = mt.__namecall
+setreadonly(mt, false)
+
+mt.__namecall = newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+    local args = {...}
+    
+    if method == "FireServer" 
+       and self == MainEvent 
+       and args[1] == "MousePos" 
+       and getgenv().SilentAim then
+        
+        local target = GetClosest()
+        if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = target.Character.HumanoidRootPart
+            local predicted = hrp.Position + (hrp.Velocity * getgenv().Prediction)
+            args[2] = predicted
+            return old(self, unpack(args))
+        end
+    end
+    return old(self, ...)
+end)
+
+setreadonly(mt, true)
+
+-- ============== SPEED WALK (anti-reset) ==============
+local function SetSpeed(char)
+    if not char then return end
+    local hum = char:WaitForChild("Humanoid", 2)
+    if hum then
+        hum.WalkSpeed = getgenv().SpeedEnabled and getgenv().WalkSpeed or 16
+        hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+            if getgenv().SpeedEnabled then hum.WalkSpeed = getgenv().WalkSpeed end
+        end)
+    end
+end
+
+LP.CharacterAdded:Connect(SetSpeed)
+if LP.Character then SetSpeed(LP.Character) end
+
+-- ============== NO SPREAD (one-time per gun equip) ==============
+local function KillSpread(tool)
+    if not tool or not getgenv().NoSpread then return end
+    task.spawn(function()
+        for _, v in ipairs(tool:GetDescendants()) do
+            if v:IsA("NumberValue") and (v.Name:lower():find("spread") or v.Name:lower():find("accuracy") or v.Name:lower():find("recoil")) then
+                v.Value = 0
+            end
+        end
+    end)
+end
+
+LP.Character.ChildAdded:Connect(function(child)
+    if child:IsA("Tool") then KillSpread(child) end
+end)
+
+if LP.Character then
+    for _, t in ipairs(LP.Character:GetChildren()) do
+        if t:IsA("Tool") then KillSpread(t) end
+    end
+end
+
+-- ============== TOGGLES ==============
+UIS.InputBegan:Connect(function(inp)
+    if inp.KeyCode == Enum.KeyCode.E then
+        getgenv().SilentAim = not getgenv().SilentAim
+        print("🔫 Silent Aim:", getgenv().SilentAim and "ON" or "OFF")
+    elseif inp.KeyCode == Enum.KeyCode.F then
+        getgenv().SpeedEnabled = not getgenv().SpeedEnabled
+        print("⚡ Speed:", getgenv().SpeedEnabled and "ON" or "OFF")
+        if LP.Character and LP.Character:FindFirstChild("Humanoid") then
+            LP.Character.Humanoid.WalkSpeed = getgenv().SpeedEnabled and getgenv().WalkSpeed or 16
+        end
+    elseif inp.KeyCode == Enum.KeyCode.G then
+        getgenv().NoSpread = not getgenv().NoSpread
+        print("🎯 No Spread:", getgenv().NoSpread and "ON" or "OFF")
+    end
+end)
+
+print("🚀 Vortex Fake Da Hood Cheat Loaded")
+print("E = Silent Aim | F = Speed | G = No Spread")
+print("Tune Prediction/FOV at the top if needed")
